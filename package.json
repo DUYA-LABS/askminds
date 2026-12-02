@@ -1,0 +1,41 @@
+{
+  "name": "askminds",
+  "version": "0.1.0",
+  "description": "Open-source tracker for whether AI assistants (ChatGPT, Gemini, Perplexity, Claude and others) recommend your business, and what to fix.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "tsx watch --disable-warning=ExperimentalWarning src/server.ts",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs && vite build web",
+    "start": "node --disable-warning=ExperimentalWarning dist/server.js",
+    "test": "vitest run --pool=forks --maxWorkers=1",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
+    "demo": "tsx --disable-warning=ExperimentalWarning src/cli.ts demo",
+    "e2e": "node test/e2e/journey.mjs"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.65.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
