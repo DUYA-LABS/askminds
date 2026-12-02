@@ -25,7 +25,8 @@ function latestSiteCheck(db: AppEnv['Variables']['deps']['db'], brandId: number)
   return r ? { url: r.url, items: JSON.parse(r.items), passed: r.passed, total: r.total, checked_at: r.checked_at } : null;
 }
 
-runRoutes.post('/brands/:id/runs', requireUser(), (c) => {
+// Runs and site checks spend money or make outbound requests, so only owners start them.
+runRoutes.post('/brands/:id/runs', requireUser('owner'), (c) => {
   const b = brandOr404(c, idParam(c.req.param('id')));
   try {
     return c.json({ runId: startRun(c.var.deps.db, c.var.deps.config, b.id, 'manual', c.var.user.id) }, 201);
@@ -84,7 +85,7 @@ runRoutes.get('/results/:id', requireUser(), (c) => {
   });
 });
 
-runRoutes.post('/brands/:id/site-check', requireUser(), async (c) => {
+runRoutes.post('/brands/:id/site-check', requireUser('owner'), async (c) => {
   const { db, fetch: doFetch } = c.var.deps;
   const b = brandOr404(c, idParam(c.req.param('id')));
   if (!b.website) throw new HttpError(400, 'Add the brand’s website first');

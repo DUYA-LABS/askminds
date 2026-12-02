@@ -46,3 +46,15 @@ describe('runs API', () => {
     expect(s).not.toContain('"k"');
   });
 });
+
+describe('who may spend', () => {
+  it('lets only owners start runs and site checks', async () => {
+    const { t, id } = await setup();
+    await t.call('POST', '/api/users', { email: 'm@example.com', name: 'M', password: 'member password 1', role: 'reviewer' });
+    t.setCookie('');
+    await t.call('POST', '/api/login', { email: 'm@example.com', password: 'member password 1' });
+    expect((await t.call('POST', `/api/brands/${id}/runs`)).status).toBe(403);
+    expect((await t.call('POST', `/api/brands/${id}/site-check`)).status).toBe(403);
+    expect((await t.call('GET', `/api/brands/${id}/overview`)).status).toBe(200);
+  });
+});

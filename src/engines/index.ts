@@ -115,7 +115,7 @@ export async function askEngine(engine: EngineConfig, question: string, deps: De
       break;
     }
     case 'openai-compatible': {
-      const out = await post(`${engine.baseUrl}/chat/completions`, bearer, { model: engine.model, messages: [{ role: 'user', content: question }], max_tokens: 1500, temperature: 0.3 });
+      const out = await post(`${engine.baseUrl}/chat/completions`, bearer, { model: engine.model, messages: [{ role: 'user', content: question }], max_tokens: 4000, temperature: 0.3 });
       const msg = (out.choices as { message?: { content?: string | null } }[] | undefined)?.[0]?.message;
       const usage = out.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
       answer = { text: msg?.content ?? '', citations: [], usage: { inputTokens: usage?.prompt_tokens ?? 0, outputTokens: usage?.completion_tokens ?? 0 } };
