@@ -104,7 +104,7 @@ describe('lockout protection', () => {
         body: JSON.stringify({ email: 'owner@example.com', password: 'correct horse battery' }),
       });
     const first = await login();
-    const device = first.headers.getSetCookie().find((c) => c.startsWith('po_device='))!.split(';')[0]!;
+    const device = first.headers.getSetCookie().find((c) => c.startsWith('am_device='))!.split(';')[0]!;
     expect(device).toBeTruthy();
     const insert = t.db.prepare("insert into login_attempts (email, ip) values ('owner@example.com', ?)");
     for (let i = 0; i < 30; i++) insert.run(`203.0.113.${i}`);
@@ -130,7 +130,7 @@ describe('stolen remembered browser', () => {
     const t = await withOwner(testApp());
     const login = (password: string, cookie = '') =>
       t.app.request('/api/login', { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ email: 'owner@example.com', password }) });
-    const device = (await login('correct horse battery')).headers.getSetCookie().find((c) => c.startsWith('po_device='))!.split(';')[0]!;
+    const device = (await login('correct horse battery')).headers.getSetCookie().find((c) => c.startsWith('am_device='))!.split(';')[0]!;
     const insert = t.db.prepare("insert into login_attempts (email, ip) values ('owner@example.com', ?)");
     for (let i = 0; i < 200; i++) insert.run(`198.51.100.${i % 250}`);
     expect((await login('correct horse battery', device)).status).toBe(200);
