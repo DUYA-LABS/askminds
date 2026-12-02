@@ -98,7 +98,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     const baseUrl = (e.KNOWLEDGE_BASE_URL ?? ai?.baseUrl ?? '').replace(/\/+$/, '');
     if (!baseUrl) throw new Error('Invalid configuration: KNOWLEDGE_BASE_URL is required for KNOWLEDGE_MODELS');
     for (const model of list(e.KNOWLEDGE_MODELS)) {
-      engines.push({ id: `knowledge:${model}`, kind: 'knowledge', provider: 'openai-compatible', label: `${model} (model knowledge)`, model, baseUrl, apiKey: e.KNOWLEDGE_API_KEY ?? ai?.apiKey ?? '' });
+      // Reuse the helper AI's key only when it is for the same host; never send one provider's key to another.
+      const key = e.KNOWLEDGE_API_KEY ?? (ai && ai.baseUrl === baseUrl ? ai.apiKey : '');
+      engines.push({ id: `knowledge:${model}`, kind: 'knowledge', provider: 'openai-compatible', label: `${model} (model knowledge)`, model, baseUrl, apiKey: key });
     }
   }
 

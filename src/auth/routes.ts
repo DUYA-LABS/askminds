@@ -166,7 +166,7 @@ function clientIp(c: Context<AppEnv>): string {
   }
 }
 
-const DEVICE_COOKIE = 'po_device';
+const DEVICE_COOKIE = 'am_device';
 
 function isKnownDevice(db: AppEnv['Variables']['deps']['db'], userId: number, token: string | undefined): boolean {
   if (!token) return false;

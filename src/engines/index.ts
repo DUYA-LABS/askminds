@@ -8,6 +8,8 @@ export class EngineError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
+    /** Tokens a reply used even though it could not be used, so the cost is still counted. */
+    readonly usage: { inputTokens: number; outputTokens: number } | null = null,
   ) {
     super(message);
   }
@@ -31,17 +33,19 @@ export async function askEngine(engine: EngineConfig, question: string, deps: De
       try {
         res = await doFetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs) });
       } catch (e) {
-        if (attempt < waits.length) {
+        const name = (e as Error).name;
+        // A timeout may still be billed by the provider, so it is never retried. A refused connection is.
+        if (name !== 'TimeoutError' && name !== 'AbortError' && attempt < waits.length) {
           await sleep(waits[attempt]!);
           continue;
         }
-        throw new EngineError(`Could not reach ${engine.label} (${(e as Error).name})`, true);
+        throw new EngineError(name === 'TimeoutError' ? `${engine.label} took too long to answer` : `Could not reach ${engine.label} (${name})`, false);
       }
       if (res.ok) {
         try {
           return (await res.json()) as Record<string, unknown>;
         } catch {
-          throw new EngineError(`${engine.label} sent a reply that is not JSON`, true);
+          throw new EngineError(`${engine.label} sent a reply that is not JSON`, false);
         }
       }
       const detail = (await res.text().catch(() => '')).slice(0, 300).split(engine.apiKey || '\u0000').join('***');
@@ -58,6 +62,7 @@ export async function askEngine(engine: EngineConfig, question: string, deps: De
   const bearer: Record<string, string> = engine.apiKey ? { authorization: `Bearer ${engine.apiKey}` } : {};
   let answer: EngineAnswer;
 
+  try {
   switch (engine.provider) {
     case 'openai': {
       // Responses API with the web search tool: the answer is in output[].content[] items of type
@@ -122,9 +127,15 @@ export async function askEngine(engine: EngineConfig, question: string, deps: De
       break;
     }
   }
+  } catch (e) {
+    if (e instanceof EngineError) throw e;
+    // A reply in an unexpected shape: the call happened, so it is not retried.
+    throw new EngineError(`${engine.label} sent a reply AskMinds could not read`, false);
+  }
 
   answer.text = answer.text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  if (!answer.text) throw new EngineError(`${engine.label} returned an empty answer`, true);
+  // An empty answer (for example a reply blocked by a safety filter) was still billed: count it, do not retry.
+  if (!answer.text) throw new EngineError(`${engine.label} returned an empty answer`, false, answer.usage);
   // Same source cited twice counts once.
   const seen = new Set<string>();
   answer.citations = answer.citations.filter((c) => (seen.has(c.url) ? false : (seen.add(c.url), true))).slice(0, 50);

@@ -35,8 +35,8 @@ export function overview(db: Db, brandId: number, runId: number | null = latestR
   const results = db.prepare('SELECT id, question_text, engine_id, engine_kind, status FROM results WHERE run_id = ?').all(runId) as { id: number; question_text: string; engine_id: string; engine_kind: 'web' | 'knowledge'; status: string }[];
   const done = results.filter((r) => r.status === 'done');
   const mentions = db
-    .prepare('SELECT m.result_id, m.entity_type, m.entity_id, m.position FROM mentions m JOIN results r ON r.id = m.result_id WHERE r.run_id = ?')
-    .all(runId) as { result_id: number; entity_type: 'brand' | 'competitor'; entity_id: number; position: number | null }[];
+    .prepare('SELECT m.result_id, m.entity_type, m.entity_id, m.entity_name, m.position FROM mentions m JOIN results r ON r.id = m.result_id WHERE r.run_id = ?')
+    .all(runId) as { result_id: number; entity_type: 'brand' | 'competitor'; entity_id: number; entity_name: string | null; position: number | null }[];
   const brandHits = new Map(mentions.filter((m) => m.entity_type === 'brand').map((m) => [m.result_id, m.position]));
 
   const positions = [...brandHits.values()].filter((p): p is number => p !== null);
@@ -56,10 +56,13 @@ export function overview(db: Db, brandId: number, runId: number | null = latestR
   });
 
   const competitors = getCompetitors(db, brandId);
-  const entityAnswers = (type: 'brand' | 'competitor', id: number) => new Set(mentions.filter((m) => m.entity_type === type && m.entity_id === id).map((m) => m.result_id)).size;
+  // A competitor's mentions must match its id and the name stored at the time, so a new competitor that
+  // happens to reuse a deleted one's id does not inherit its history.
+  const entityAnswers = (type: 'brand' | 'competitor', id: number, name: string) =>
+    new Set(mentions.filter((m) => m.entity_type === type && m.entity_id === id && (type === 'brand' || m.entity_name === null || m.entity_name === name)).map((m) => m.result_id)).size;
   const shareOfVoice = [
-    { type: 'brand' as const, id: brand.id, name: brand.name, answers: entityAnswers('brand', brand.id) },
-    ...competitors.map((c) => ({ type: 'competitor' as const, id: c.id, name: c.name, answers: entityAnswers('competitor', c.id) })),
+    { type: 'brand' as const, id: brand.id, name: brand.name, answers: entityAnswers('brand', brand.id, brand.name) },
+    ...competitors.map((c) => ({ type: 'competitor' as const, id: c.id, name: c.name, answers: entityAnswers('competitor', c.id, c.name) })),
   ]
     .map((e) => ({ ...e, share: pct(e.answers, done.length) }))
     .sort((a, b) => b.answers - a.answers);
@@ -77,7 +80,7 @@ export function overview(db: Db, brandId: number, runId: number | null = latestR
     .map((r) => ({
       questionText: r.question_text,
       engineId: r.engine_id,
-      competitors: mentions.filter((m) => m.result_id === r.id && m.entity_type === 'competitor').map((m) => compName.get(m.entity_id) ?? '?'),
+      competitors: mentions.filter((m) => m.result_id === r.id && m.entity_type === 'competitor').map((m) => m.entity_name ?? compName.get(m.entity_id) ?? 'A competitor'),
     }))
     .filter((g) => g.competitors.length > 0);
 

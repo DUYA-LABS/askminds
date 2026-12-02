@@ -1,75 +1,110 @@
 import { z } from 'zod';
 import type { AiClient, AiUsage } from '../ai/index.js';
-import { citationDomain, type Citation } from '../engines/index.js';
+import type { Citation } from '../engines/index.js';
 
 export type Entity = { type: 'brand' | 'competitor'; id: number; name: string; aliases: string[]; website: string | null };
-export type Mention = { type: 'brand' | 'competitor'; id: number; matched: string; position: number | null };
+export type Mention = { type: 'brand' | 'competitor'; id: number; name: string; matched: string; position: number | null };
 
-/** Lower-case, accents removed, curly quotes straightened: so "Café O’Neil" matches "cafe o'neil". */
+/** Lower-case, accents removed, curly quotes straightened: so "Café O’Neil" matches "cafe o'neil".
+ * Keeps one character per input character, so positions in the result map back to the original text. */
 export function normalise(s: string): string {
-  return s
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[‘’‛]/g, "'")
-    .toLowerCase();
+  return [...s].map((ch) => ch.normalize('NFKD').replace(/[̀-ͯ]/g, '') || ch).join('').replace(/[‘’‛]/g, "'").toLowerCase();
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function domainOf(website: string | null): string | null {
-  if (!website) return null;
+// Platforms many businesses use as their "website". Being cited there says nothing about which business
+// it was unless the exact page matches.
+const SHARED_HOSTS = [
+  'facebook.com', 'fb.com', 'instagram.com', 'linkedin.com', 'x.com', 'twitter.com', 'tiktok.com', 'youtube.com',
+  'google.com', 'goo.gl', 'g.page', 'maps.app.goo.gl', 'linktr.ee', 'tripadvisor.com', 'yelp.com', 'wa.me', 'whatsapp.com',
+  'sites.google.com', 'wixsite.com', 'blogspot.com', 'wordpress.com', 'medium.com', 'github.com', 'github.io',
+];
+
+/** The identity of a website for matching: its domain when the site is the business's own, or the exact
+ * page (host + path) when it lives on a shared platform such as a Facebook page. */
+export function siteKey(website: string | null): { domain: string | null; page: string | null } {
+  if (!website) return { domain: null, page: null };
   try {
-    return new URL(website).hostname.toLowerCase().replace(/^www\./, '');
+    const u = new URL(website);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const path = u.pathname.replace(/\/+$/, '').toLowerCase();
+    const shared = SHARED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+    if (shared || path) return { domain: null, page: `${host}${path}` };
+    return { domain: host, page: null };
   } catch {
-    return null;
+    return { domain: null, page: null };
   }
 }
 
-/** The words that identify an entity: its name, aliases and website domain, each at least 3 characters. */
+/** Kept for callers that only need a plain domain (own website only). */
+export const domainOf = (website: string | null) => siteKey(website).domain;
+
+/** The words that identify an entity in text: its name, aliases and own domain, each at least 3 characters. */
 export function termsFor(e: Entity): string[] {
-  const terms = [e.name, ...e.aliases, domainOf(e.website) ?? ''].map((t) => normalise(t.trim())).filter((t) => t.length >= 3);
+  const terms = [e.name, ...e.aliases, siteKey(e.website).domain ?? ''].map((t) => normalise(t.trim())).filter((t) => t.length >= 3);
   return [...new Set(terms)];
 }
 
-/** First place a term appears as a whole word (not inside another word), or -1. */
-export function findTerm(haystack: string, term: string): number {
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escape(term)}(?![\\p{L}\\p{N}])`, 'u');
-  return re.exec(haystack)?.index ?? -1;
+/** Every place a term appears as a whole word (not inside another word). */
+function findAll(haystack: string, term: string): number[] {
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escape(term)}(?![\\p{L}\\p{N}])`, 'gu');
+  return [...haystack.matchAll(re)].map((m) => m.index);
 }
 
+export function findTerm(haystack: string, term: string): number {
+  return findAll(haystack, term)[0] ?? -1;
+}
+
+const pageOf = (url: string) => {
+  try {
+    const u = new URL(url);
+    return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '').toLowerCase()}`;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * Which tracked businesses the answer really mentions. A business counts only if one of its terms is in the
- * answer text, or its domain is among the cited sources. Position comes from the AI's ordering of the
- * recommendations when available (its names are checked against the text too), else from text order.
+ * Which tracked businesses the answer really mentions.
+ * - In the text: whole-word matches of a name, alias or own domain. When names overlap ("Hilton" inside
+ *   "Hilton Garden Inn"), the longest match wins and the shorter one does not count there.
+ * - In the sources: a citation on the business's own domain, or on its exact page for shared platforms.
+ * Position is the place in the AI's ordering of every business the answer recommends. Without that ordering
+ * there is no position (null), so positions never mix two different scales.
  */
 export function findMentions(text: string, citations: Citation[], entities: Entity[], orderedNames: string[] = []): Mention[] {
   const body = normalise(text);
-  const citedDomains = new Set(citations.map(citationDomain).filter((d): d is string => Boolean(d)));
-  const ordered = orderedNames.map(normalise);
+  const spans: { start: number; end: number; entity: Entity; term: string }[] = [];
+  for (const e of entities) for (const t of termsFor(e)) for (const i of findAll(body, t)) spans.push({ start: i, end: i + t.length, entity: e, term: t });
+  spans.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+  const taken: typeof spans = [];
+  for (const s of spans) if (!taken.some((t) => s.start < t.end && t.start < s.end)) taken.push(s);
 
-  const found: { e: Entity; matched: string; index: number }[] = [];
+  const matched = new Map<Entity, string>();
+  for (const s of taken.sort((a, b) => a.start - b.start)) if (!matched.has(s.entity)) matched.set(s.entity, s.term);
+
+  const citedPages = citations.map((c) => pageOf(c.url)).filter((p): p is string => Boolean(p));
   for (const e of entities) {
-    let best: { matched: string; index: number } | null = null;
-    for (const t of termsFor(e)) {
-      const i = findTerm(body, t);
-      if (i >= 0 && (!best || i < best.index)) best = { matched: t, index: i };
-    }
-    const domain = domainOf(e.website);
-    if (!best && domain && [...citedDomains].some((d) => d === domain || d.endsWith(`.${domain}`))) best = { matched: domain, index: Number.MAX_SAFE_INTEGER };
-    if (best) found.push({ e, ...best });
+    if (matched.has(e)) continue;
+    const { domain, page } = siteKey(e.website);
+    const hit = citedPages.find((p) => {
+      const host = p.split('/')[0]!;
+      if (domain) return host === domain || host.endsWith(`.${domain}`);
+      return page ? p === page || p.startsWith(`${page}/`) : false;
+    });
+    if (hit) matched.set(e, domain ?? page!);
   }
 
-  const byText = [...found].sort((a, b) => a.index - b.index);
-  return found.map(({ e, matched, index }) => {
-    let position: number | null = null;
-    if (ordered.length) {
-      const terms = termsFor(e);
-      const i = ordered.findIndex((n) => terms.some((t) => findTerm(n, t) >= 0 || findTerm(t, n) >= 0));
-      if (i >= 0) position = i + 1;
-    }
-    if (position === null && index !== Number.MAX_SAFE_INTEGER) position = byText.findIndex((f) => f.e === e) + 1;
-    return { type: e.type, id: e.id, matched, position };
+  // Each ordered name belongs to the tracked business whose longest term it contains.
+  const positionOf = new Map<Entity, number>();
+  orderedNames.map(normalise).forEach((n, i) => {
+    let best: { e: Entity; len: number } | null = null;
+    for (const e of entities) for (const t of termsFor(e)) if (findTerm(n, t) >= 0 && (!best || t.length > best.len)) best = { e, len: t.length };
+    if (best && !positionOf.has(best.e)) positionOf.set(best.e, i + 1);
   });
+
+  return [...matched.entries()].map(([e, term]) => ({ type: e.type, id: e.id, name: e.name, matched: term, position: positionOf.get(e) ?? null }));
 }
 
 const Ordered = z.object({ businesses: z.array(z.string().trim().min(1).max(150)).max(25) });

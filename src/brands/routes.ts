@@ -112,7 +112,10 @@ brandRoutes.patch('/brands/:id/questions/:qid', requireUser('owner'), async (c) 
 
 brandRoutes.delete('/brands/:id/questions/:qid', requireUser('owner'), (c) => {
   const b = brandOr404(c, idParam(c.req.param('id')));
-  const r = c.var.deps.db.prepare('DELETE FROM questions WHERE id = ? AND brand_id = ?').run(idParam(c.req.param('qid')), b.id);
+  // Hidden rather than deleted: answers already collected for it stay in past runs.
+  const r = c.var.deps.db
+    .prepare("UPDATE questions SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), active = 0 WHERE id = ? AND brand_id = ? AND deleted_at IS NULL")
+    .run(idParam(c.req.param('qid')), b.id);
   if (!r.changes) throw new HttpError(404, 'Question not found');
   return c.json({ ok: true });
 });

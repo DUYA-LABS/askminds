@@ -8,7 +8,7 @@ const RouterContext = createContext<Location>(read());
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (opts.replace) window.history.replaceState(null, '', to);
   else window.history.pushState(null, '', to);
-  window.dispatchEvent(new Event('po:navigate'));
+  window.dispatchEvent(new Event('am:navigate'));
   window.scrollTo(0, 0);
 }
 
@@ -17,10 +17,10 @@ export function Router({ children }: { children: ReactNode }) {
   useEffect(() => {
     const update = () => setLoc(read());
     window.addEventListener('popstate', update);
-    window.addEventListener('po:navigate', update);
+    window.addEventListener('am:navigate', update);
     return () => {
       window.removeEventListener('popstate', update);
-      window.removeEventListener('po:navigate', update);
+      window.removeEventListener('am:navigate', update);
     };
   }, []);
   return <RouterContext.Provider value={loc}>{children}</RouterContext.Provider>;

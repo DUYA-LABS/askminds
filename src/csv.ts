@@ -36,7 +36,7 @@ export function parseCsv(text: string): string[][] {
 
 /**
  * Writes CSV. Cells starting with = + - @ are prefixed with ' so a spreadsheet never runs them as
- * formulas (order data comes from outside senders, so it must be treated as untrusted).
+ * formulas (answers come from AI assistants, so they must be treated as untrusted).
  */
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
   return rows

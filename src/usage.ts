@@ -24,9 +24,10 @@ export function recordUsage(db: Db, prices: Prices, u: UsageRecord): number | nu
   return cost;
 }
 
-export function runSpend(db: Db, runId: number): { calls: number; costUsd: number; unknownCostCalls: number } {
+/** askCalls: questions asked (what the call limit counts); costUsd: every AI call of the run, helper included. */
+export function runSpend(db: Db, runId: number): { askCalls: number; calls: number; costUsd: number; unknownCostCalls: number } {
   const r = db
-    .prepare("SELECT count(*) AS calls, coalesce(sum(cost_usd), 0) AS cost, sum(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unknown FROM ai_usage WHERE run_id = ? AND purpose = 'ask'")
-    .get(runId) as { calls: number; cost: number; unknown: number | null };
-  return { calls: r.calls, costUsd: r.cost, unknownCostCalls: r.unknown ?? 0 };
+    .prepare("SELECT count(*) AS calls, sum(CASE WHEN purpose = 'ask' THEN 1 ELSE 0 END) AS ask, coalesce(sum(cost_usd), 0) AS cost, sum(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS unknown FROM ai_usage WHERE run_id = ?")
+    .get(runId) as { calls: number; ask: number | null; cost: number; unknown: number | null };
+  return { askCalls: r.ask ?? 0, calls: r.calls, costUsd: r.cost, unknownCostCalls: r.unknown ?? 0 };
 }

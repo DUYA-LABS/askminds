@@ -40,7 +40,7 @@ export type SiteItem = { id: string; label: string; passed: boolean; detail: str
 export type Site = { url: string; items: SiteItem[]; passed: number; total: number; checked_at: string };
 export type OverviewResponse = { overview: Overview; recommendations: Recommendation[]; site: Site | null; runningRunId: number | null; engineLabels: Record<string, string> };
 
-export type RunSummary = { id: number; status: string; trigger: string; note: string | null; started_at: string; finished_at: string | null; total: number; finished: number };
+export type RunSummary = { id: number; status: string; trigger: string; note: string | null; started_at: string; finished_at: string | null; total: number; finished: number; done: number; failed: number; skipped: number };
 export type ResultRow = {
   id: number;
   question_text: string;

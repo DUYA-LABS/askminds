@@ -1,4 +1,4 @@
--- Accounts (same model as PromptOrders)
+-- Accounts
 CREATE TABLE users (
   id INTEGER PRIMARY KEY,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,

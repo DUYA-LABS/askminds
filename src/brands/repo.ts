@@ -57,7 +57,7 @@ export function getCompetitors(db: Db, brandId: number): Competitor[] {
   return (db.prepare('SELECT * FROM competitors WHERE brand_id = ? ORDER BY name').all(brandId) as Record<string, unknown>[]).map((r) => parseCompetitor({ ...r }));
 }
 export function getQuestions(db: Db, brandId: number, onlyActive = false): Question[] {
-  return (db.prepare(`SELECT * FROM questions WHERE brand_id = ? ${onlyActive ? 'AND active = 1' : ''} ORDER BY id`).all(brandId) as Question[]).map((r) => ({ ...r }));
+  return (db.prepare(`SELECT id, brand_id, text, active FROM questions WHERE brand_id = ? AND deleted_at IS NULL ${onlyActive ? 'AND active = 1' : ''} ORDER BY id`).all(brandId) as Question[]).map((r) => ({ ...r }));
 }
 
 /** First run time for a schedule, counted from now. */

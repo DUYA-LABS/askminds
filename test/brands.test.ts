@@ -12,6 +12,13 @@ describe('config', () => {
     expect(c.engines.map((e) => [e.id, e.kind])).toEqual([['perplexity:sonar', 'web'], ['knowledge:a/one', 'knowledge'], ['knowledge:b/two', 'knowledge']]);
   });
 
+  it("never sends the helper AI's key to a different host", () => {
+    const c = loadConfig({ ...base, AI_PROVIDER: 'openai', AI_BASE_URL: 'https://api.openai.com/v1', AI_API_KEY: 'sk-openai', AI_TEXT_MODEL: 'm', KNOWLEDGE_BASE_URL: 'https://integrate.api.nvidia.com/v1', KNOWLEDGE_MODELS: 'x' });
+    expect(c.engines[0]!.apiKey).toBe('');
+    const same = loadConfig({ ...base, AI_PROVIDER: 'openai', AI_BASE_URL: 'https://integrate.api.nvidia.com/v1', AI_API_KEY: 'nv', AI_TEXT_MODEL: 'm', KNOWLEDGE_MODELS: 'x' });
+    expect(same.engines[0]!.apiKey).toBe('nv');
+  });
+
   it('requires a model name for engines that have no safe default', () => {
     expect(() => loadConfig({ ...base, OPENAI_API_KEY: 'k' })).toThrow(/OPENAI_SEARCH_MODEL/);
     expect(() => loadConfig({ ...base, GEMINI_API_KEY: 'k' })).toThrow(/GEMINI_MODEL/);

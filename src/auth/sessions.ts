@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from '../db/index.js';
 
-export const SESSION_COOKIE = 'po_session';
+export const SESSION_COOKIE = 'am_session';
 export const SESSION_DAYS = 14;
 
 export type SessionUser = { id: number; email: string; name: string; role: 'owner' | 'reviewer' };

@@ -8,7 +8,7 @@ import { getBrand } from '../brands/repo.js';
 import { overview } from '../metrics/index.js';
 import { recommend } from '../metrics/recommend.js';
 import { checkSite, SiteCheckError, type SiteCheck } from '../sitecheck/index.js';
-import { RunRefused, startRun } from './index.js';
+import { RunRefused, startRun, stopRun } from './index.js';
 
 export const runRoutes = new Hono<AppEnv>();
 
@@ -36,13 +36,27 @@ runRoutes.post('/brands/:id/runs', requireUser('owner'), (c) => {
   }
 });
 
+/** Stops a run in progress; questions not yet asked are skipped. A way out of any stuck run. */
+runRoutes.post('/runs/:id/stop', requireUser('owner'), (c) => {
+  const { db } = c.var.deps;
+  const run = db.prepare('SELECT id, brand_id, status FROM runs WHERE id = ?').get(idParam(c.req.param('id'))) as { id: number; brand_id: number; status: string } | undefined;
+  if (!run) throw new HttpError(404, 'Run not found');
+  if (run.status !== 'running') throw new HttpError(409, 'This run has already finished');
+  stopRun(db, run.id, 'Stopped by a person');
+  audit(db, c.var.user.id, 'run.stop', 'brand', run.brand_id, { runId: run.id });
+  return c.json({ ok: true });
+});
+
 runRoutes.get('/brands/:id/runs', requireUser(), (c) => {
   const b = brandOr404(c, idParam(c.req.param('id')));
   const runs = c.var.deps.db
     .prepare(
       `SELECT u.id, u.status, u.trigger, u.note, u.started_at, u.finished_at,
               (SELECT count(*) FROM results r WHERE r.run_id = u.id) AS total,
-              (SELECT count(*) FROM results r WHERE r.run_id = u.id AND r.status != 'pending') AS finished
+              (SELECT count(*) FROM results r WHERE r.run_id = u.id AND r.status != 'pending') AS finished,
+              (SELECT count(*) FROM results r WHERE r.run_id = u.id AND r.status = 'done') AS done,
+              (SELECT count(*) FROM results r WHERE r.run_id = u.id AND r.status = 'failed') AS failed,
+              (SELECT count(*) FROM results r WHERE r.run_id = u.id AND r.status = 'skipped') AS skipped
        FROM runs u WHERE u.brand_id = ? ORDER BY u.id DESC LIMIT 30`,
     )
     .all(b.id);

@@ -22,7 +22,7 @@ function replyFetch(text: (url: string) => string | { status: number }) {
 
 beforeEach(() => {
   db = openDb(':memory:');
-  config = testConfig({ engines: [eng('a'), eng('b')], prices: { a: { input: 1, output: 1 } } });
+  config = testConfig({ engines: [eng('a'), eng('b')], prices: { a: { input: 1, output: 1 }, b: { input: 1, output: 1 } } });
   brandId = createBrand(db, { name: 'Kafeero Motors', aliases: ['Kafeero'], website: 'https://kafeero.example', engines: ['a', 'b'], schedule: 'off' });
   db.prepare("INSERT INTO competitors (brand_id, name, aliases) VALUES (?, 'Rival Rentals', '[]')").run(brandId);
   db.prepare("INSERT INTO questions (brand_id, text) VALUES (?, 'best car rental kampala'), (?, 'cheap 4x4 hire')").run(brandId, brandId);
@@ -43,7 +43,7 @@ describe('runs', () => {
     expect(brandMentions).toBe(2);
     const usage = db.prepare("select count(*) n, sum(cost_usd) c from ai_usage where purpose='ask'").get() as { n: number; c: number };
     expect(usage.n).toBe(4);
-    expect(usage.c).toBeCloseTo((2 * 30) / 1_000_000);
+    expect(usage.c).toBeCloseTo((4 * 30) / 1_000_000);
   });
 
   it('allows only one run per brand at a time', () => {
@@ -88,5 +88,49 @@ describe('runs', () => {
     expect(runDueSchedules(db, config)).toHaveLength(1);
     const next = (db.prepare('select next_run_at from brands where id=?').get(brandId) as { next_run_at: string }).next_run_at;
     expect(Date.parse(next)).toBeGreaterThan(Date.now() + 23 * 3600_000);
+  });
+});
+
+describe('review fixes', () => {
+  it('an empty (but billed) answer is counted and never re-asked', async () => {
+    let calls = 0;
+    const empty = (async () => { calls++; return new Response(JSON.stringify({ choices: [{ message: { content: '  ' } }], usage: { prompt_tokens: 7, completion_tokens: 3 } }), { status: 200 }); }) as unknown as typeof fetch;
+    startRun(db, config, brandId, 'manual');
+    await drain(empty);
+    expect(calls).toBe(4);
+    expect((db.prepare("select count(*) n from results where status='failed'").get() as { n: number }).n).toBe(4);
+    expect((db.prepare("select sum(tokens_in) t from ai_usage").get() as { t: number }).t).toBe(28);
+  });
+
+  it('a timeout is not retried (the provider may have billed it)', async () => {
+    let calls = 0;
+    const slow = (async () => { calls++; throw new DOMException('timeout', 'TimeoutError'); }) as unknown as typeof fetch;
+    startRun(db, config, brandId, 'manual');
+    await drain(slow);
+    expect(calls).toBe(4);
+  });
+
+  it('refuses a run with a cost limit when a model has no price', () => {
+    expect(() => startRun(db, { ...config, maxCostPerRunUsd: 1, prices: { a: { input: 1, output: 1 } } }, brandId, 'manual')).toThrow(/no price/);
+  });
+
+  it('removing a question keeps past results, and a stuck run can be stopped', async () => {
+    const runId = startRun(db, config, brandId, 'manual');
+    const q = (db.prepare('select id from questions limit 1').get() as { id: number }).id;
+    db.prepare("update questions set deleted_at = 'x', active = 0 where id = ?").run(q);
+    expect((db.prepare('select count(*) n from results where question_id = ?').get(q) as { n: number }).n).toBe(2);
+    const { stopRun } = await import('../src/runs/index.js');
+    stopRun(db, runId, 'Stopped by a person');
+    expect(db.prepare('select status from runs where id = ?').get(runId)).toMatchObject({ status: 'stopped' });
+  });
+
+  it("a new competitor reusing a deleted one's id does not inherit its mentions", async () => {
+    startRun(db, config, brandId, 'manual');
+    await drain(replyFetch(() => 'Rival Rentals is best.'));
+    const rival = db.prepare("select id from competitors where name = 'Rival Rentals'").get() as { id: number };
+    db.prepare('delete from competitors where id = ?').run(rival.id);
+    db.prepare("insert into competitors (id, brand_id, name, aliases) values (?, ?, 'Newcomer Cars', '[]')").run(rival.id, brandId);
+    const { overview } = await import('../src/metrics/index.js');
+    expect(overview(db, brandId).shareOfVoice.find((s) => s.name === 'Newcomer Cars')!.answers).toBe(0);
   });
 });

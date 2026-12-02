@@ -37,8 +37,8 @@ function App() {
       setUser(null);
       setPhase('login');
     };
-    window.addEventListener('po:signed-out', onSignedOut);
-    return () => window.removeEventListener('po:signed-out', onSignedOut);
+    window.addEventListener('am:signed-out', onSignedOut);
+    return () => window.removeEventListener('am:signed-out', onSignedOut);
   }, [refresh]);
 
   if (phase === 'loading') return <div className="boot" aria-busy="true" />;
@@ -62,7 +62,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
   const { path } = useLocation();
   const signOut = async () => {
     await api('POST', '/logout').catch(() => {});
-    window.dispatchEvent(new Event('po:signed-out'));
+    window.dispatchEvent(new Event('am:signed-out'));
     navigate('/', { replace: true });
   };
   return (

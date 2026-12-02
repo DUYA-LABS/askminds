@@ -20,10 +20,10 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
   try {
     res = await fetch(`/api${path}`, init);
   } catch {
-    throw new ApiError(0, 'Cannot reach PromptOrders. Check your connection and try again.');
+    throw new ApiError(0, 'Cannot reach AskMinds. Check your connection and try again.');
   }
   if (res.status === 401 && !path.startsWith('/me') && !path.startsWith('/login')) {
-    window.dispatchEvent(new Event('po:signed-out'));
+    window.dispatchEvent(new Event('am:signed-out'));
   }
   const text = await res.text();
   const data = text ? (JSON.parse(text) as unknown) : null;

@@ -55,9 +55,12 @@ export function BrandPage({ id }: { id: number }) {
           </p>
         </div>
         {owner && (
-          <button className="primary" onClick={() => void startRun()} disabled={Boolean(running)}>
-            {running ? `Asking… ${running.finished}/${running.total}` : 'Ask the assistants now'}
-          </button>
+          <div className="row-actions">
+            {running && <button onClick={() => void api('POST', `/runs/${running.id}/stop`).then(() => Promise.all([runs.reload(), ov.reload()]))}>Stop run</button>}
+            <button className="primary" onClick={() => void startRun()} disabled={Boolean(running)}>
+              {running ? `Asking… ${running.finished}/${running.total}` : 'Ask the assistants now'}
+            </button>
+          </div>
         )}
       </div>
       {running && (
@@ -215,7 +218,9 @@ function AnswersTab({ detail, runs, labels }: { detail: Detail; runs: RunSummary
           Run
           <select value={chosen ?? ''} onChange={(e) => setRunId(Number(e.target.value))}>
             {finished.map((r) => (
-              <option key={r.id} value={r.id}>{new Date(r.started_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} · {r.status}</option>
+              <option key={r.id} value={r.id}>
+                {new Date(r.started_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} · {r.done} answered{r.failed ? `, ${r.failed} failed` : ''}{r.skipped ? `, ${r.skipped} skipped` : ''}
+              </option>
             ))}
           </select>
         </label>
@@ -258,16 +263,21 @@ function AnswersTab({ detail, runs, labels }: { detail: Detail; runs: RunSummary
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Same as the server's normalise(): one output character per input character. */
+const normaliseText = (s: string) => [...s].map((ch) => ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '') || ch).join('').replace(/[\u2018\u2019\u201b]/g, "'").toLowerCase();
 
 function AnswerViewer({ id, detail, labels, onClose }: { id: number; detail: Detail; labels: Record<string, string>; onClose: () => void }) {
   const r = useApi<ResultDetail>(`/results/${id}`);
-  const terms = useMemo(() => {
-    const domain = (w: string | null) => (w ? new URL(w).hostname.replace(/^www\./, '') : '');
-    const list: { term: string; kind: 'brand' | 'comp' }[] = [];
-    for (const t of [detail.brand.name, ...detail.brand.aliases, domain(detail.brand.website)]) if (t.length >= 3) list.push({ term: t, kind: 'brand' });
-    for (const c of detail.competitors) for (const t of [c.name, ...c.aliases, domain(c.website)]) if (t.length >= 3) list.push({ term: t, kind: 'comp' });
-    return list.sort((a, b) => b.term.length - a.term.length);
-  }, [detail]);
+  // Highlight exactly what was counted for this answer (stored when it was analysed), not today's names.
+  const terms = useMemo(
+    () =>
+      (r.data?.mentions ?? [])
+        // Citation-only matches (a cited domain or page) have nothing to mark in the text.
+        .filter((m) => normaliseText(r.data?.result.answer ?? '').includes(m.matched))
+        .map((m) => ({ term: m.matched, kind: (m.entity_type === 'brand' ? 'brand' : 'comp') as 'brand' | 'comp' }))
+        .sort((a, b) => b.term.length - a.term.length),
+    [r.data],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -275,16 +285,25 @@ function AnswerViewer({ id, detail, labels, onClose }: { id: number; detail: Det
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Matching uses the same normalisation as the counting (accents, curly quotes); one character in the
+  // normalised text corresponds to one in the original, so the marks land on the original words.
   const highlight = (text: string) => {
     const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '');
     if (!terms.length) return clean;
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])(${terms.map((t) => esc(t.term)).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
-    const parts = clean.split(re);
-    return parts.map((p, i) => {
-      if (i % 2 === 0) return p;
-      const kind = terms.find((t) => t.term.toLowerCase() === p.toLowerCase())?.kind ?? 'comp';
-      return <mark key={i} className={kind === 'brand' ? 'hl-brand' : 'hl-comp'}>{p}</mark>;
-    });
+    const norm = normaliseText(clean);
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])(${terms.map((t) => esc(t.term)).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+    const out: ReactNode[] = [];
+    let last = 0;
+    for (const m of norm.matchAll(re)) {
+      const start = m.index;
+      const end = start + m[0].length;
+      out.push(clean.slice(last, start));
+      const kind = terms.find((t) => t.term === m[0])?.kind ?? 'comp';
+      out.push(<mark key={start} className={kind === 'brand' ? 'hl-brand' : 'hl-comp'}>{clean.slice(start, end)}</mark>);
+      last = end;
+    }
+    out.push(clean.slice(last));
+    return out;
   };
 
   return (
@@ -480,7 +499,7 @@ function SetupTab({ detail, owner, reload }: { detail: Detail; owner: boolean; r
             </select>
           </label>
           <div className="row-actions">
-            <button className="primary" disabled={busy}>Save</button>
+            <button className="primary" disabled={busy || !engines.data}>Save</button>
             <button type="button" className="danger-quiet" disabled={busy} onClick={() => { if (window.confirm(`Delete ${brand.name} and all its results?`)) void act(() => api('DELETE', `/brands/${brand.id}`).then(() => navigate('/'))); }}>Delete brand</button>
           </div>
         </fieldset>

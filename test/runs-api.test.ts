@@ -22,14 +22,14 @@ describe('runs API', () => {
     expect((await t.call('POST', `/api/brands/${id}/runs`)).status).toBe(409);
     while (await runOnce(t.db, { ask: async (p) => askJob({ db: t.db, config: t.deps.config, ai: null, fetch: reply }, Number(p.resultId)) })) {}
     const o = await (await t.call('GET', `/api/brands/${id}/overview`)).json();
-    expect(o.overview).toMatchObject({ answers: 1, visibility: 100, avgPosition: 2 });
+    expect(o.overview).toMatchObject({ answers: 1, visibility: 100, avgPosition: null });
     expect(o.engineLabels['knowledge:m']).toContain('model knowledge');
     const results = await (await t.call('GET', `/api/runs/${runId}/results`)).json();
     const one = await (await t.call('GET', `/api/results/${results.results[0].id}`)).json();
     expect(one.result.answer).toContain('Kafeero');
     const csv = await (await t.call('GET', `/api/runs/${runId}/export.csv`)).text();
     expect(csv).toContain('model knowledge');
-    expect(csv).toContain('yes,2,Rival Rentals');
+    expect(csv).toContain('yes,,Rival Rentals');
   });
 
   it('refuses a site check without a website, and checks are safe from private addresses', async () => {

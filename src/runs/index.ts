@@ -27,6 +27,12 @@ export function startRun(db: Db, config: Config, brandId: number, trigger: 'manu
     if (!questions.length) throw new RunRefused('Add at least one question first');
     const calls = engines.length * questions.length;
     if (calls > config.maxCallsPerRun) throw new RunRefused(`This run would make ${calls} AI calls; the limit is ${config.maxCallsPerRun} (MAX_CALLS_PER_RUN). Use fewer questions or assistants.`);
+    if (config.maxCostPerRunUsd !== null) {
+      // A cost limit only works if every model that will be called has a price.
+      const models = [...new Set([...config.engines.filter((e) => engines.includes(e.id)).map((e) => e.model), ...(config.ai ? [config.ai.textModel] : [])])];
+      const unpriced = models.filter((m) => !config.prices[m]);
+      if (unpriced.length) throw new RunRefused(`A cost limit is set but these models have no price in AI_PRICES: ${unpriced.join(', ')}. Add prices or remove MAX_COST_PER_RUN_USD.`);
+    }
 
     const runId = Number(db.prepare('INSERT INTO runs (brand_id, trigger) VALUES (?, ?)').run(brandId, trigger).lastInsertRowid);
     const kinds = new Map(config.engines.map((e) => [e.id, e.kind]));
@@ -50,7 +56,7 @@ function finishIfComplete(db: Db, runId: number): void {
   if (pending.n === 0) db.prepare("UPDATE runs SET status = CASE WHEN status = 'running' THEN 'done' ELSE status END, finished_at = coalesce(finished_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE id = ?").run(runId);
 }
 
-function stopRun(db: Db, runId: number, note: string): void {
+export function stopRun(db: Db, runId: number, note: string): void {
   tx(db, () => {
     db.prepare("UPDATE results SET status = 'skipped', error = ?, completed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE run_id = ? AND status = 'pending'").run(note, runId);
     db.prepare("UPDATE runs SET status = 'stopped', note = ?, finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND status = 'running'").run(note, runId);
@@ -77,7 +83,7 @@ export async function askJob(deps: RunDeps, resultId: number): Promise<void> {
   }
 
   const spend = runSpend(db, r.run_id);
-  if (spend.calls >= config.maxCallsPerRun || (config.maxCostPerRunUsd !== null && spend.costUsd >= config.maxCostPerRunUsd)) {
+  if (spend.askCalls >= config.maxCallsPerRun || (config.maxCostPerRunUsd !== null && spend.costUsd >= config.maxCostPerRunUsd)) {
     stopRun(db, r.run_id, 'Stopped: spending limit for one run reached');
     return;
   }
@@ -88,15 +94,16 @@ export async function askJob(deps: RunDeps, resultId: number): Promise<void> {
     return;
   }
 
+  // One attempt per result. askEngine already retried what never reached the provider; anything else
+  // (timeout, empty or unreadable reply) may have been billed, so it is recorded as failed, not re-asked.
   let answer;
   try {
     answer = await askEngine(engine, r.question_text, { fetch: deps.fetch, sleep: deps.sleep });
   } catch (e) {
-    if (e instanceof EngineError && !e.retryable) {
-      failResult(db, r.id, e.message);
-      throw new PermanentJobError(e.message);
-    }
-    throw e; // Temporary: the job runner tries again later.
+    const message = e instanceof EngineError ? e.message : `Unexpected error: ${(e as Error).message}`;
+    if (e instanceof EngineError && e.usage) recordUsage(db, config.prices, { brandId: r.brand_id, runId: r.run_id, purpose: 'ask', model: engine.model, ...e.usage });
+    failResult(db, r.id, message);
+    throw new PermanentJobError(message);
   }
   recordUsage(db, config.prices, { brandId: r.brand_id, runId: r.run_id, purpose: 'ask', model: engine.model, ...answer.usage });
 
@@ -126,8 +133,8 @@ export async function askJob(deps: RunDeps, resultId: number): Promise<void> {
       const domain = citationDomain(c);
       if (domain) cite.run(r.id, c.url, domain, c.title);
     }
-    const men = db.prepare('INSERT INTO mentions (result_id, entity_type, entity_id, position, matched) VALUES (?, ?, ?, ?, ?)');
-    for (const m of mentions) men.run(r.id, m.type, m.id, m.position, m.matched);
+    const men = db.prepare('INSERT INTO mentions (result_id, entity_type, entity_id, entity_name, position, matched) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const m of mentions) men.run(r.id, m.type, m.id, m.name, m.position, m.matched);
   });
   finishIfComplete(db, r.run_id);
 }

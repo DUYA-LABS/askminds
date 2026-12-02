@@ -9,7 +9,7 @@ export type Job = { id: number; type: JobType; payload: string; attempts: number
 export type Handlers = Partial<Record<JobType, (payload: Record<string, unknown>) => Promise<void>>>;
 export type RunnerOptions = { concurrency?: number; pollMs?: number; sweepMs?: number; onDead?: (job: Job, error: Error) => void };
 
-/** Retrying will not help (for example the order is not linked to QuickBooks); stop now. */
+/** Retrying will not help (or would repeat a paid call); stop now. */
 export class PermanentJobError extends Error {}
 
 const now = () => new Date().toISOString();
@@ -63,7 +63,7 @@ export async function runOnce(db: Db, handlers: Handlers, opts: RunnerOptions = 
 export function startRunner(db: Db, handlers: Handlers, opts: RunnerOptions = {}) {
   const concurrency = opts.concurrency ?? 2;
   const pollMs = opts.pollMs ?? 1000;
-  // PromptOrders runs one process, so any job still marked "running" at startup was cut off by a crash
+  // AskMinds runs one process, so any job still marked "running" at startup was cut off by a crash
   // or restart (however recently): put it back in the queue. Handlers are safe to run again.
   db.prepare("UPDATE jobs SET status = 'queued', locked_at = NULL WHERE status = 'running'").run();
 
