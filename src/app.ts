@@ -7,6 +7,7 @@ import { HttpError } from './http.js';
 import { sameOrigin } from './auth/middleware.js';
 import { authRoutes } from './auth/routes.js';
 import { brandRoutes } from './brands/routes.js';
+import { runRoutes } from './runs/routes.js';
 
 export type AppDeps = {
   db: Db;
@@ -37,6 +38,7 @@ export function createApp(deps: AppDeps, extra?: (app: Hono<AppEnv>) => void): H
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.route('/api', authRoutes);
   app.route('/api', brandRoutes);
+  app.route('/api', runRoutes);
   extra?.(app);
 
   app.onError((err, c) => {

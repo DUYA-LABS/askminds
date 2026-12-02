@@ -89,3 +89,19 @@ describe('site check', () => {
     await expect(safeFetch('https://kafeero.example/', { fetch: loop, resolve: publicDns })).rejects.toThrow(/redirects/);
   });
 });
+
+describe('private-address guard', () => {
+  it('blocks every way of writing a private or special address', async () => {
+    const { isPrivate } = await import('../src/sitecheck/index.js');
+    for (const ip of ['127.0.0.1', '10.1.2.3', '100.64.1.1', '169.254.169.254', '192.168.1.1', '::1', '::', 'fe80::1', 'fc00::1', 'ff02::1',
+      '::ffff:127.0.0.1', '::ffff:7f00:1', '::127.0.0.1', '64:ff9b::a00:1', '2002:c0a8:101::1', '2001:db8::1', '2001::1']) {
+      expect(isPrivate(ip), ip).toBe(true);
+    }
+    for (const ip of ['8.8.8.8', '93.184.216.34', '2606:4700:4700::1111', '::ffff:8.8.8.8']) expect(isPrivate(ip), ip).toBe(false);
+  });
+
+  it('refuses at connection time when DNS changes to a private address after the check (DNS rebinding)', async () => {
+    // The pre-check is told the name is public; the real connection resolves "localhost" itself and refuses.
+    await expect(safeFetch('http://localhost:8080/', { resolve: async () => ['93.184.216.34'] })).rejects.toThrow(/private/);
+  });
+});
