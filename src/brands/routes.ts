@@ -5,6 +5,7 @@ import { requireUser } from '../auth/middleware.js';
 import { audit } from '../audit.js';
 import { body, HttpError, idParam } from '../http.js';
 import { recordUsage } from '../usage.js';
+import { trend } from '../metrics/index.js';
 import {
   BrandInput, CompetitorInput, QUESTION_LIMIT, QuestionText,
   createBrand, getBrand, getCompetitors, getQuestions, listBrands, updateBrand,
@@ -30,7 +31,17 @@ brandRoutes.get('/engines', requireUser(), (c) =>
   c.json({ engines: c.var.deps.config.engines.map((e) => ({ id: e.id, label: e.label, kind: e.kind, model: e.model, provider: e.provider })), helperAi: Boolean(c.var.deps.ai) }),
 );
 
-brandRoutes.get('/brands', requireUser(), (c) => c.json({ brands: listBrands(c.var.deps.db) }));
+brandRoutes.get('/brands', requireUser(), (c) => {
+  const { db } = c.var.deps;
+  // Each brand with its latest finished run's visibility, for the brands list.
+  const brands = listBrands(db).map((b) => {
+    const t = trend(db, b.id);
+    const last = t[t.length - 1];
+    const running = Boolean(db.prepare("SELECT 1 FROM runs WHERE brand_id = ? AND status = 'running'").get(b.id));
+    return { ...b, visibility: last?.visibility ?? null, lastRunAt: last?.date ?? null, previousVisibility: t[t.length - 2]?.visibility ?? null, running };
+  });
+  return c.json({ brands });
+});
 
 brandRoutes.post('/brands', requireUser('owner'), async (c) => {
   const input = await body(c, BrandInput);

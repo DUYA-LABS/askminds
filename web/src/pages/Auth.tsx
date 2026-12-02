@@ -7,7 +7,7 @@ function AuthCard({ title, intro, children }: { title: string; intro: string; ch
       <div className="auth-card">
         <div className="brand">
           <img src="/favicon.svg" alt="" width={28} height={28} />
-          <span>PromptOrders</span>
+          <span>AskMinds</span>
         </div>
         <h1>{title}</h1>
         <p className="muted">{intro}</p>
@@ -34,7 +34,7 @@ export function Setup({ onDone }: { onDone: () => Promise<void> }) {
     }
   };
   return (
-    <AuthCard title="Create the owner account" intro="This is the first run. The owner manages settings, the catalogue and other users.">
+    <AuthCard title="Create the owner account" intro="This is the first run. The owner manages brands, AI assistants and other people.">
       <form onSubmit={submit} className="stack">
         <label>Your name<input name="name" required autoComplete="name" /></label>
         <label>Email<input name="email" type="email" required autoComplete="email" /></label>
@@ -63,7 +63,7 @@ export function Login({ onDone }: { onDone: () => Promise<void> }) {
     }
   };
   return (
-    <AuthCard title="Sign in" intro="Review and send the orders your customers emailed in.">
+    <AuthCard title="Sign in" intro="See whether AI assistants recommend your business.">
       <form onSubmit={submit} className="stack">
         <label>Email<input name="email" type="email" required autoComplete="username" autoFocus /></label>
         <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>
