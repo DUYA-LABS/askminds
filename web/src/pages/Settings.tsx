@@ -71,7 +71,7 @@ function Users() {
         <label>Temporary password<input name="password" type="password" minLength={10} required autoComplete="new-password" /></label>
         <label>Role
           <select name="role" defaultValue="reviewer">
-            <option value="reviewer">Reviewer (reviews orders)</option>
+            <option value="reviewer">Viewer (sees results, cannot run or change)</option>
             <option value="owner">Owner (also changes settings)</option>
           </select>
         </label>
@@ -101,7 +101,7 @@ function Person({ person, onChange }: { person: User; onChange: (text: string, k
       {!self && (
         <div className="row-actions">
           <button className="link small" onClick={() => void change({ role: person.role === 'owner' ? 'reviewer' : 'owner' }, 'Role changed')}>
-            Make {person.role === 'owner' ? 'reviewer' : 'owner'}
+            Make {person.role === 'owner' ? 'viewer' : 'owner'}
           </button>
           <button className="link small" onClick={() => void change({ disabled: !person.disabled_at }, person.disabled_at ? 'Access turned back on' : 'Access turned off and signed out')}>
             {person.disabled_at ? 'Turn access on' : 'Turn access off'}
