@@ -11,6 +11,8 @@ Open source, self-hosted, bring your own AI keys. Built by [Duya Labs](https://d
 
 ![Overview: visibility, position, who gets named, and what to do next](docs/screenshots/overview.png)
 
+**[Watch the 24-second demo](docs/media/askminds-demo.mp4)**
+
 | Every answer, with tracked names highlighted | Website check |
 | --- | --- |
 | ![Answer viewer](docs/screenshots/answer.png) | ![Website check](docs/screenshots/website.png) |
