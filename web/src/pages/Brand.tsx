@@ -321,7 +321,13 @@ function AnswerViewer({ id, detail, labels, onClose }: { id: number; detail: Det
           <div className="drawer-body">
             <p className="small">
               <span className={`badge ${r.data.result.engine_kind === 'web' ? 'badge-ok' : ''}`}>{r.data.result.engine_kind === 'web' ? 'Live web search' : 'Model knowledge (no live search)'}</span>{' '}
-              {r.data.mentions.some((m) => m.entity_type === 'brand') ? <mark className="hl-brand">{detail.brand.name} is named</mark> : <span className="muted">{detail.brand.name} is not named</span>}
+              {r.data.result.status !== 'done' ? (
+                <span className="muted">Not checked: no usable answer</span>
+              ) : r.data.mentions.some((m) => m.entity_type === 'brand') ? (
+                <mark className="hl-brand">{detail.brand.name} is named</mark>
+              ) : (
+                <span className="muted">{detail.brand.name} is not named</span>
+              )}
             </p>
             {r.data.result.status !== 'done' ? <Notice kind="error">{r.data.result.error}</Notice> : <div className="answer">{highlight(r.data.result.answer ?? '')}</div>}
             {r.data.citations.length > 0 && (

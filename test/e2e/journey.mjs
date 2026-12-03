@@ -50,7 +50,7 @@ try {
   await page.locator('table.matrix').waitFor();
   check('answers grid has every question', (await page.locator('table.matrix tbody tr').count()) === 6);
   await shot('answers');
-  await page.locator('button.cell').first().click();
+  await page.locator('button.cell-yes').first().click();
   await page.getByRole('dialog', { name: 'Answer' }).waitFor();
   await page.locator('.answer').waitFor();
   check('answer viewer highlights tracked names', (await page.locator('.answer mark').count()) > 0);

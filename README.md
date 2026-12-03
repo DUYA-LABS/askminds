@@ -9,6 +9,16 @@ Then it tells you what to do about it.
 
 Open source, self-hosted, bring your own AI keys. Built by [Duya Labs](https://duyalabs.xyz). MIT licensed.
 
+![Overview: visibility, position, who gets named, and what to do next](docs/screenshots/overview.png)
+
+| Every answer, with tracked names highlighted | Website check |
+| --- | --- |
+| ![Answer viewer](docs/screenshots/answer.png) | ![Website check](docs/screenshots/website.png) |
+
+*Screenshots are from the bundled demo (`npm run demo`) tracking ERPNext against Odoo, Dolibarr, iDempiere and
+Tryton, answered by free NVIDIA-hosted models. Those are model-knowledge answers, so they show what the models
+learned in training, not a live web search.*
+
 ## What you get
 
 - **Visibility**: the share of answers that name your business, overall and per assistant.
@@ -31,7 +41,10 @@ Open source, self-hosted, bring your own AI keys. Built by [Duya Labs](https://d
   do today. Assistants without it answer from what they learned in training; AskMinds says so on every
   result, because the two tell you different things.
 - **Spending stays bounded.** Every AI call is counted per brand with an estimated cost; a run stops at your
-  call or cost limit, and a question is never re-asked within a run.
+  call or cost limit (helper-AI calls included), and a question is asked once per run: a timeout or an empty
+  reply is recorded as failed, not paid for again. If a cost limit is set, every model needs a price first.
+- **Shared platforms are matched by exact page.** If your "website" is a Facebook or Instagram page, only a
+  citation of that page counts, never any facebook.com link.
 
 ## Quick start
 
