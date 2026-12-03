@@ -16,6 +16,8 @@ export type AppDeps = {
   ai?: AiClient | null;
   /** Overridable for tests; defaults to the global fetch. */
   fetch?: typeof fetch;
+  /** First run only: the code printed to the log, required to create the owner from another computer. */
+  setupCode?: string | null;
 };
 
 export type AppEnv = { Variables: { deps: AppDeps; user: SessionUser } };
