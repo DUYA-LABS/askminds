@@ -22,6 +22,8 @@ export type Config = {
   dataDir: string;
   secretKey: string;
   publicUrl: string | null;
+  /** Host names (besides localhost and IP addresses) requests may be addressed to. */
+  allowedHosts: string[];
   ai: AiConfig | null;
   engines: EngineConfig[];
   prices: Prices;
@@ -38,7 +40,8 @@ const schema = z.object({
   SECRET_KEY: z
     .string({ error: 'SECRET_KEY is required (64 hex characters; generate with: openssl rand -hex 32)' })
     .regex(/^[0-9a-fA-F]{64}$/, 'SECRET_KEY must be 64 hex characters (generate with: openssl rand -hex 32)'),
-  PUBLIC_URL: opt,
+  PUBLIC_URL: z.url({ error: 'PUBLIC_URL must be a full address like https://app.example.com' }).optional(),
+  ALLOWED_HOSTS: opt,
   AI_PROVIDER: z.enum(['openai', 'anthropic']).optional(),
   AI_BASE_URL: opt,
   AI_API_KEY: opt,
@@ -118,6 +121,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     dataDir: e.DATA_DIR,
     secretKey: e.SECRET_KEY.toLowerCase(),
     publicUrl: e.PUBLIC_URL ?? null,
+    allowedHosts: [...(e.ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean), ...(e.PUBLIC_URL ? [new URL(e.PUBLIC_URL).hostname] : [])],
     ai,
     engines,
     prices,

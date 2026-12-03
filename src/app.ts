@@ -4,7 +4,7 @@ import type { Db } from './db/index.js';
 import type { AiClient } from './ai/index.js';
 import type { SessionUser } from './auth/sessions.js';
 import { HttpError } from './http.js';
-import { sameOrigin } from './auth/middleware.js';
+import { allowedHosts, sameOrigin } from './auth/middleware.js';
 import { authRoutes } from './auth/routes.js';
 import { brandRoutes } from './brands/routes.js';
 import { runRoutes } from './runs/routes.js';
@@ -29,6 +29,7 @@ export function createApp(deps: AppDeps, extra?: (app: Hono<AppEnv>) => void): H
     c.header('referrer-policy', 'same-origin');
     c.header('x-frame-options', 'SAMEORIGIN');
   });
+  app.use('*', allowedHosts(deps.config.allowedHosts));
   app.use('/api/*', sameOrigin);
   app.use('/api/*', async (c, next) => {
     await next();
